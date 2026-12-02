@@ -376,6 +376,7 @@
     statusPopoverItemId: null,
     ratingPopoverItemId: null,
     filtersSheetOpen: false,
+    filtersTagQuery: "",
     quickAddOpen: false,
     cmdPaletteOpen: false,
     shortcutsOpen: false,
@@ -2082,12 +2083,52 @@
     }
   }
 
+  function setDrawerExpanded(expanded) {
+    const panel = document.getElementById("detailDrawer");
+    if (!panel) return;
+    if (expanded && window.innerWidth <= 820) {
+      panel.classList.add("is-expanded");
+    } else {
+      panel.classList.remove("is-expanded");
+    }
+  }
+
+  function renderDrawerTriageDock(item) {
+    const dock = document.getElementById("drawerTriageDock");
+    if (!dock) return;
+    if (!state.triageMode || state.triageCompletedView || !item) {
+      dock.classList.add("hidden");
+      dock.innerHTML = "";
+      return;
+    }
+    dock.classList.remove("hidden");
+    dock.innerHTML = `
+      <button type="button" class="triage-dock-btn" data-triage-status="planned" data-id="${item.id}">
+        <span class="triage-dock-ico">📌</span>
+        <span>В планах</span>
+      </button>
+      <button type="button" class="triage-dock-btn" data-triage-status="in_progress" data-id="${item.id}">
+        <span class="triage-dock-ico">▶️</span>
+        <span>В работу</span>
+      </button>
+      <button type="button" class="triage-dock-btn is-done" data-triage-status="done" data-id="${item.id}">
+        <span class="triage-dock-ico">✅</span>
+        <span>Готово</span>
+      </button>
+      <button type="button" class="triage-dock-btn is-skip" data-triage-skip>
+        <span class="triage-dock-ico">→</span>
+        <span>Пропуск</span>
+      </button>
+    `;
+  }
+
   function renderDetailDrawer() {
     if (state.drawerItemId === null && !state.triageCompletedView) {
       drawerOverlay.classList.add("hidden");
       drawerOverlay.setAttribute("aria-hidden", "true");
       drawerBody.innerHTML = "";
       delete drawerBody.dataset.renderedItemId;
+      renderDrawerTriageDock(null);
       if (drawerLuckyAgainBtn) drawerLuckyAgainBtn.classList.add("hidden");
       if (drawerReenrichHeaderBtn) drawerReenrichHeaderBtn.classList.add("hidden");
       syncTelegramBackButton();
@@ -2101,6 +2142,8 @@
       if (drawerLuckyAgainBtn) drawerLuckyAgainBtn.classList.add("hidden");
       if (drawerReenrichHeaderBtn) drawerReenrichHeaderBtn.classList.add("hidden");
       delete drawerBody.dataset.renderedItemId;
+      renderDrawerTriageDock(null);
+      setDrawerExpanded(false);
       drawerBody.innerHTML = `
         <div class="triage-done-card">
           <div class="triage-done-emoji">🎉</div>
@@ -2262,6 +2305,7 @@
       </div>
     `;
 
+    renderDrawerTriageDock(item);
     drawerOverlay.classList.remove("hidden");
     drawerOverlay.setAttribute("aria-hidden", "false");
     syncTelegramBackButton();
@@ -2376,6 +2420,7 @@
     state.drawerEditMode = false;
     state.drawerAddTagMode = false;
     state.drawerAddHighlightMode = false;
+    if (wasClosed) setDrawerExpanded(false);
 
     if (sourcePoster && canRunHeroTransition()) {
       const vtSeq = ++activeHeroVtSeq;
@@ -2460,6 +2505,7 @@
     state.triageMode = false;
     state.triageCompletedView = false;
     state.luckyMode = false;
+    setDrawerExpanded(false);
 
     if (drawerPoster && targetPoster && canRunHeroTransition()) {
       const vtSeq = ++activeHeroVtSeq;
@@ -2509,6 +2555,50 @@
   drawerOverlay.addEventListener("click", (e) => {
     if (e.target === drawerOverlay) closeDetailDrawer();
   });
+
+  const drawerSheetHandleEl = document.getElementById("drawerSheetHandle");
+  if (drawerSheetHandleEl) {
+    drawerSheetHandleEl.addEventListener("click", () => {
+      if (window.innerWidth > 820 || !drawerEl) return;
+      setDrawerExpanded(!drawerEl.classList.contains("is-expanded"));
+      haptic("selection");
+    });
+  }
+
+  if (drawerBody) {
+    drawerBody.addEventListener(
+      "scroll",
+      () => {
+        if (window.innerWidth > 820 || !drawerEl || state.triageCompletedView) return;
+        if (!drawerEl.classList.contains("is-expanded") && drawerBody.scrollTop > 18) {
+          setDrawerExpanded(true);
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  const drawerTriageDockEl = document.getElementById("drawerTriageDock");
+  if (drawerTriageDockEl) {
+    drawerTriageDockEl.addEventListener("click", async (e) => {
+      const stBtn = e.target.closest("[data-triage-status]");
+      if (stBtn) {
+        const id = Number(stBtn.dataset.id || state.drawerItemId);
+        const nextStatus = stBtn.dataset.triageStatus;
+        if (!id || !nextStatus) return;
+        haptic("medium");
+        await patchItem(id, { status: nextStatus });
+        if (state.triageMode && nextStatus !== "inbox") {
+          advanceInboxTriage({ processed: true, currentId: id });
+        }
+        return;
+      }
+      if (e.target.closest("[data-triage-skip]")) {
+        haptic("selection");
+        advanceInboxTriage({ processed: false, currentId: state.drawerItemId });
+      }
+    });
+  }
 
   async function updateItemProgress(itemId, nextProgress, opts = {}) {
     const item = findDrawerItem(itemId);
@@ -2915,6 +3005,7 @@
         renderDetailDrawer();
       }
       if (state.drawerEditMode) {
+        if (window.innerWidth <= 820) setDrawerExpanded(true);
         setTimeout(() => {
           const inp = document.getElementById("drawerEditTitleInput");
           if (inp) inp.focus();
@@ -3109,6 +3200,50 @@
     bar.classList.toggle("hidden", chips.length === 0);
   }
 
+  function buildFiltersTagsGridHtml(sortedTags, query) {
+    const q = (query || "").trim().toLowerCase();
+    const filtered = q
+      ? sortedTags.filter((t) => String(t.tag || "").toLowerCase().includes(q))
+      : sortedTags;
+    const parts = [];
+    if (!q) {
+      parts.push(`<button type="button" class="sheet-pill ${state.tags.length === 0 ? "active" : ""}" data-sheet-tag="">Все теги</button>`);
+    }
+    filtered.forEach((t) => {
+      parts.push(
+        `<button type="button" class="sheet-pill ${state.tags.includes(String(t.tag).toLowerCase()) ? "active" : ""}" data-sheet-tag="${escapeHtml(t.tag)}">#${escapeHtml(t.tag)} (${t.count})</button>`
+      );
+    });
+    if (q && !filtered.length) {
+      parts.push('<span class="filters-tag-empty">Теги не найдены</span>');
+    }
+    return parts.join("");
+  }
+
+  function renderFiltersSheetFooter() {
+    const footerEl = document.getElementById("filtersSheetFooter");
+    if (!footerEl) return;
+    if (state.view !== "catalog") {
+      footerEl.classList.add("hidden");
+      footerEl.innerHTML = "";
+      return;
+    }
+    const total = Number(state.itemsTotal != null ? state.itemsTotal : state.items.length || 0);
+    const hasActive = Boolean(
+      state.tab ||
+        state.smart ||
+        (state.status && state.status !== "all") ||
+        state.tags.length ||
+        (state.sort && state.sort !== "created") ||
+        state.q
+    );
+    footerEl.classList.remove("hidden");
+    footerEl.innerHTML = `
+      <button type="button" class="filters-footer-reset-btn" id="sheetFooterResetBtn"${hasActive ? "" : " disabled"}>Сбросить</button>
+      <button type="button" class="filters-footer-apply-btn" id="sheetFooterApplyBtn">Показать (${total})</button>
+    `;
+  }
+
   function renderFiltersSheet() {
     const categoryOpts = [
       { v: "", l: "Все" },
@@ -3162,6 +3297,15 @@
       { v: "originals", l: "📥 Оригиналы" },
     ];
     const sortedTags = [...state.allTags].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+
+    if (document.activeElement && document.activeElement.id === "filtersTagSearchInput") {
+      const tagsGridEl = document.getElementById("filtersTagsGrid");
+      if (tagsGridEl) {
+        tagsGridEl.innerHTML = buildFiltersTagsGridHtml(sortedTags, state.filtersTagQuery);
+      }
+      renderFiltersSheetFooter();
+      return;
+    }
 
     filtersSheetBody.innerHTML = `
       <div class="drawer-section">
@@ -3244,14 +3388,13 @@
             ? `
         <div class="drawer-section">
           <div class="drawer-section-title">Теги</div>
-          <div class="sheet-pills-grid sheet-tags-grid">
-            <button type="button" class="sheet-pill ${state.tags.length === 0 ? "active" : ""}" data-sheet-tag="">Все теги</button>
-            ${sortedTags
-              .map(
-                (t) =>
-                  `<button type="button" class="sheet-pill ${state.tags.includes(String(t.tag).toLowerCase()) ? "active" : ""}" data-sheet-tag="${escapeHtml(t.tag)}">#${escapeHtml(t.tag)} (${t.count})</button>`
-              )
-              .join("")}
+          ${
+            sortedTags.length > 8 || state.filtersTagQuery
+              ? `<div class="filters-tag-search-wrap"><input type="search" id="filtersTagSearchInput" class="filters-tag-search-input" placeholder="Найти тег..." value="${escapeHtml(state.filtersTagQuery)}" autocomplete="off" /></div>`
+              : ""
+          }
+          <div class="sheet-pills-grid sheet-tags-grid" id="filtersTagsGrid">
+            ${buildFiltersTagsGridHtml(sortedTags, state.filtersTagQuery)}
           </div>
         </div>
         `
@@ -3278,9 +3421,6 @@
                 </button>`
               : ""
           }
-          <button type="button" class="confirm-cancel-btn" id="sheetResetFiltersBtn" style="width:100%;padding:10px;">
-            Сбросить фильтры
-          </button>
           ${
             isTgWebApp && tg && typeof tg.requestFullscreen === "function"
               ? `<button type="button" class="confirm-cancel-btn" id="sheetTmaFullscreenBtn" style="width:100%;padding:10px;">
@@ -3312,6 +3452,7 @@
           : ""
       }
     `;
+    renderFiltersSheetFooter();
   }
 
   function openFiltersSheet() {
@@ -3331,6 +3472,7 @@
     if (!state.filtersSheetOpen) return;
     const fromPopstate = Boolean(opts && opts.fromPopstate);
     state.filtersSheetOpen = false;
+    state.filtersTagQuery = "";
     filtersSheetOverlay.classList.add("hidden");
     filtersSheetOverlay.setAttribute("aria-hidden", "true");
     popOverlayHistory("filters", fromPopstate);
@@ -3455,22 +3597,44 @@
       loadItems();
       return;
     }
+  });
 
-    if (e.target.id === "sheetResetFiltersBtn") {
-      state.tab = "";
-      state.smart = "";
-      state.status = "all";
-      state.sort = "created";
-      state.tags = [];
-      state.viewMode = getViewModeForTab("");
-      document.getElementById("sortSelect").value = "created";
-      const mobSort = document.getElementById("mobileSortSelect");
-      if (mobSort) mobSort.value = "created";
-      syncStateToUrl({ push: true });
-      refreshCurrentView();
-      renderFiltersSheet();
+  filtersSheetBody.addEventListener("input", (e) => {
+    if (!e.target || e.target.id !== "filtersTagSearchInput") return;
+    state.filtersTagQuery = e.target.value || "";
+    const sortedTags = [...state.allTags].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+    const tagsGridEl = document.getElementById("filtersTagsGrid");
+    if (tagsGridEl) {
+      tagsGridEl.innerHTML = buildFiltersTagsGridHtml(sortedTags, state.filtersTagQuery);
     }
   });
+
+  const filtersSheetFooterEl = document.getElementById("filtersSheetFooter");
+  if (filtersSheetFooterEl) {
+    filtersSheetFooterEl.addEventListener("click", (e) => {
+      if (e.target.closest("#sheetFooterResetBtn")) {
+        state.tab = "";
+        state.smart = "";
+        state.status = "all";
+        state.sort = "created";
+        state.tags = [];
+        state.filtersTagQuery = "";
+        state.viewMode = getViewModeForTab("");
+        document.getElementById("sortSelect").value = "created";
+        const mobSort = document.getElementById("mobileSortSelect");
+        if (mobSort) mobSort.value = "created";
+        syncStateToUrl({ push: true });
+        refreshCurrentView();
+        renderFiltersSheet();
+        haptic("light");
+        return;
+      }
+      if (e.target.closest("#sheetFooterApplyBtn")) {
+        closeFiltersSheet();
+        haptic("light");
+      }
+    });
+  }
 
   // ==================== ТЕГИ И РЕНДЕР КАТАЛОГА (LIST / CARDS / KANBAN) ====================
 
@@ -4902,6 +5066,7 @@
         state.itemsTotal = Number(data.total != null ? data.total : state.items.length);
         state.hasMoreItems = Boolean(data.has_more) && fresh.length > 0;
         renderCatalog({ skipDrawer: true });
+        if (state.filtersSheetOpen) renderFiltersSheetFooter();
       } else {
         state.items = batch;
         state.tgChatId = data.tg_chat_id || 0;
@@ -4916,6 +5081,7 @@
           saveItemsCache();
         }
         renderCatalog();
+        if (state.filtersSheetOpen) renderFiltersSheetFooter();
       }
     } catch (err) {
       if (err && err.name === "AbortError") return;
@@ -6320,9 +6486,12 @@
     if (!sheetEl) return;
     let startX = 0;
     let startY = 0;
+    let startTime = 0;
     let deltaY = 0;
     let axis = null;
     let active = false;
+    let startedInHandle = false;
+    let wasExpanded = false;
     let springTimer = null;
 
     sheetEl.addEventListener(
@@ -6338,8 +6507,11 @@
         clearTimeout(springTimer);
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
+        startTime = Date.now();
         deltaY = 0;
         axis = null;
+        startedInHandle = inHandle;
+        wasExpanded = Boolean(options.expandable && sheetEl.classList.contains("is-expanded"));
         active = true;
       },
       { passive: true }
@@ -6351,10 +6523,19 @@
         if (!active || e.touches.length !== 1) return;
         const dx = e.touches[0].clientX - startX;
         const dy = e.touches[0].clientY - startY;
+        const scroller = options.scrollEl ? options.scrollEl() : null;
         if (axis === null) {
           if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
           if (dy > 8 && dy > Math.abs(dx) * 1.35) {
-            axis = "y";
+            axis = "y-down";
+          } else if (
+            options.expandable &&
+            !wasExpanded &&
+            dy < -10 &&
+            Math.abs(dy) > Math.abs(dx) * 1.35 &&
+            (startedInHandle || !scroller || scroller.scrollTop <= 2)
+          ) {
+            axis = "y-up";
           } else if (Math.abs(dx) > Math.abs(dy) * 1.2 || dy < -8) {
             axis = "x";
             active = false;
@@ -6363,14 +6544,20 @@
             return;
           }
         }
-        if (axis === "y") {
+        if (axis === "y-down") {
           if (dy > 0) {
             deltaY = dy;
             sheetEl.style.transition = "none";
-            sheetEl.style.transform = `translateY(${Math.min(dy, 260)}px)`;
+            sheetEl.style.transform = `translateY(${Math.min(dy, 280)}px)`;
           } else {
             deltaY = 0;
             sheetEl.style.transform = "";
+          }
+        } else if (axis === "y-up") {
+          deltaY = dy;
+          if (startedInHandle && dy < 0) {
+            sheetEl.style.transition = "none";
+            sheetEl.style.transform = `translateY(${Math.max(dy * 0.22, -32)}px)`;
           }
         }
       },
@@ -6380,9 +6567,47 @@
     const finish = () => {
       if (!active) return;
       active = false;
-      const shouldClose = axis === "y" && deltaY > 75;
+      const curAxis = axis;
+      const curDeltaY = deltaY;
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = Math.abs(curDeltaY) / elapsed;
       axis = null;
       deltaY = 0;
+
+      if (curAxis === "y-up") {
+        sheetEl.style.transition = "transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)";
+        sheetEl.style.transform = "";
+        springTimer = setTimeout(() => {
+          if (sheetEl) sheetEl.style.transition = "";
+        }, 210);
+        if (curDeltaY < -36 || (curDeltaY < -20 && velocity > 0.45)) {
+          setDrawerExpanded(true);
+          haptic("light");
+        }
+        return;
+      }
+
+      if (curAxis === "y-down" && options.expandable && wasExpanded) {
+        const shouldClose = curDeltaY > 175 || (curDeltaY > 100 && velocity > 0.75);
+        if (shouldClose) {
+          sheetEl.style.transition = "";
+          sheetEl.style.transform = "";
+          onClose();
+          return;
+        }
+        sheetEl.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
+        sheetEl.style.transform = "";
+        springTimer = setTimeout(() => {
+          if (sheetEl) sheetEl.style.transition = "";
+        }, 220);
+        if (curDeltaY > 55) {
+          setDrawerExpanded(false);
+          haptic("light");
+        }
+        return;
+      }
+
+      const shouldClose = curAxis === "y-down" && (curDeltaY > 75 || (curDeltaY > 45 && velocity > 0.65));
       if (shouldClose) {
         sheetEl.style.transition = "";
         sheetEl.style.transform = "";
@@ -6399,7 +6624,10 @@
     sheetEl.addEventListener("touchcancel", finish, { passive: true });
   }
 
-  bindSheetSwipeToClose(drawerEl, () => closeDetailDrawer({ skipTransition: true }), { scrollEl: () => drawerBody });
+  bindSheetSwipeToClose(drawerEl, () => closeDetailDrawer({ skipTransition: true }), {
+    scrollEl: () => drawerBody,
+    expandable: true,
+  });
   bindSheetSwipeToClose(document.getElementById("filtersSheet"), () => closeFiltersSheet(), {
     scrollEl: () => filtersSheetBody,
   });
@@ -8118,8 +8346,68 @@
     document.addEventListener("touchcancel", endPull, { passive: true });
   })();
 
+  function initMobileKeyboardSupport() {
+    let kbBlurTimer = null;
+    const isTextInputEl = (el) => {
+      if (!el || !el.tagName) return false;
+      const tag = el.tagName.toUpperCase();
+      if (tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (tag === "INPUT") {
+        const type = String(el.type || "text").toLowerCase();
+        return !["button", "submit", "reset", "checkbox", "radio", "range", "file", "color"].includes(type);
+      }
+      return false;
+    };
+
+    const syncViewportKeyboard = () => {
+      const root = document.documentElement;
+      if (window.innerWidth > 820) {
+        root.classList.remove("kb-open");
+        root.style.removeProperty("--vvh");
+        return;
+      }
+      const vv = window.visualViewport;
+      const vvh = vv ? Math.round(vv.height) : window.innerHeight;
+      root.style.setProperty("--vvh", `${vvh}px`);
+      const activeEl = document.activeElement;
+      const activeIsInput = isTextInputEl(activeEl);
+      const viewportShrunk = Boolean(vv && window.innerHeight - vv.height > 110);
+      const inSheetInput = Boolean(
+        activeIsInput && activeEl.closest && activeEl.closest(".detail-drawer, .filters-sheet, .quick-add-sheet")
+      );
+      root.classList.toggle("kb-open", viewportShrunk || inSheetInput);
+    };
+
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+      window.visualViewport.addEventListener("resize", syncViewportKeyboard);
+    }
+    window.addEventListener("resize", syncViewportKeyboard);
+    document.addEventListener("focusin", (e) => {
+      clearTimeout(kbBlurTimer);
+      if (window.innerWidth > 820 || !isTextInputEl(e.target)) return;
+      if (e.target.closest && e.target.closest("#detailDrawer")) {
+        setDrawerExpanded(true);
+      }
+      syncViewportKeyboard();
+      setTimeout(() => {
+        if (document.activeElement !== e.target) return;
+        if (e.target.closest && e.target.closest(".drawer-body, .filters-sheet-body, .quick-add-body")) {
+          try {
+            e.target.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          } catch {}
+        }
+      }, 260);
+    });
+    document.addEventListener("focusout", () => {
+      clearTimeout(kbBlurTimer);
+      kbBlurTimer = setTimeout(syncViewportKeyboard, 60);
+    });
+    syncViewportKeyboard();
+  }
+
   enableCarouselTouchScroll(document.getElementById("mobileCategoryTabs"));
   enableCarouselTouchScroll(document.getElementById("tagBar"));
+  initMobileKeyboardSupport();
 
   hydrateIcons();
   applyTheme();

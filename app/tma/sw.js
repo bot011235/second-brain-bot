@@ -1,10 +1,10 @@
-const CACHE_NAME = "notes-shell-v37";
+const CACHE_NAME = "notes-shell-v38";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=37",
-  "./app.js?v=37",
-  "./manifest.webmanifest?v=37",
+  "./styles.css?v=38",
+  "./app.js?v=38",
+  "./manifest.webmanifest?v=38",
   "./icon.svg",
   "./icon-192.png",
   "./icon-512.png",

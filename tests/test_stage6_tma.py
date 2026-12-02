@@ -944,10 +944,10 @@ class TestStage6TMA(unittest.TestCase):
         css = (tma_dir / "styles.css").read_text(encoding="utf-8")
         js = (tma_dir / "app.js").read_text(encoding="utf-8")
 
-        # 1. Версия ассетов v37, PWA-манифест + иконки + Service Worker, Literata
-        self.assertIn("./styles.css?v=37", html)
-        self.assertIn("./app.js?v=37", html)
-        self.assertIn("./manifest.webmanifest?v=37", html)
+        # 1. Версия ассетов v38, PWA-манифест + иконки + Service Worker, Literata
+        self.assertIn("./styles.css?v=38", html)
+        self.assertIn("./app.js?v=38", html)
+        self.assertIn("./manifest.webmanifest?v=38", html)
         self.assertEqual(mimetypes.guess_type("manifest.webmanifest")[0], "application/manifest+json")
         self.assertIn("Literata", html)
         self.assertIn('data-mode="posters"', html)
@@ -957,7 +957,7 @@ class TestStage6TMA(unittest.TestCase):
 
         for fname in ("manifest.webmanifest", "sw.js", "icon.svg", "icon-192.png", "icon-512.png"):
             self.assertTrue((tma_dir / fname).is_file(), f"Missing PWA asset: {fname}")
-        self.assertIn("notes-shell-v37", (tma_dir / "sw.js").read_text(encoding="utf-8"))
+        self.assertIn("notes-shell-v38", (tma_dir / "sw.js").read_text(encoding="utf-8"))
         self.assertTrue((tma_dir / "icon-192.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertTrue((tma_dir / "icon-512.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         manifest = json.loads((tma_dir / "manifest.webmanifest").read_text(encoding="utf-8"))
@@ -1001,6 +1001,8 @@ class TestStage6TMA(unittest.TestCase):
             'id="activeFiltersBar"',
             'id="quickAddPasteBtn"',
             'bottom-add-btn',
+            'id="drawerTriageDock"',
+            'id="filtersSheetFooter"',
         ):
             self.assertIn(token, html)
 
@@ -1066,6 +1068,12 @@ class TestStage6TMA(unittest.TestCase):
             "mobile-search-open",
             "af-chip",
             "bottom-add-circle",
+            "kb-open",
+            "--vvh",
+            "is-expanded",
+            "drawer-triage-dock",
+            "filters-sheet-footer",
+            "filters-tag-search-input",
         ):
             self.assertIn(token, css)
 
@@ -1147,6 +1155,13 @@ class TestStage6TMA(unittest.TestCase):
             "performLogout",
             "data-sheet-view",
             "quickAddPasteBtn",
+            "initMobileKeyboardSupport",
+            "setDrawerExpanded",
+            "renderDrawerTriageDock",
+            "renderFiltersSheetFooter",
+            "buildFiltersTagsGridHtml",
+            "filtersTagQuery",
+            "data-triage-status",
         ):
             self.assertIn(token, js)
 
