@@ -944,10 +944,10 @@ class TestStage6TMA(unittest.TestCase):
         css = (tma_dir / "styles.css").read_text(encoding="utf-8")
         js = (tma_dir / "app.js").read_text(encoding="utf-8")
 
-        # 1. Версия ассетов v38, PWA-манифест + иконки + Service Worker, Literata
-        self.assertIn("./styles.css?v=38", html)
-        self.assertIn("./app.js?v=38", html)
-        self.assertIn("./manifest.webmanifest?v=38", html)
+        # 1. Версия ассетов v39, PWA-манифест + иконки + Service Worker, Literata
+        self.assertIn("./styles.css?v=39", html)
+        self.assertIn("./app.js?v=39", html)
+        self.assertIn("./manifest.webmanifest?v=39", html)
         self.assertEqual(mimetypes.guess_type("manifest.webmanifest")[0], "application/manifest+json")
         self.assertIn("Literata", html)
         self.assertIn('data-mode="posters"', html)
@@ -957,7 +957,7 @@ class TestStage6TMA(unittest.TestCase):
 
         for fname in ("manifest.webmanifest", "sw.js", "icon.svg", "icon-192.png", "icon-512.png"):
             self.assertTrue((tma_dir / fname).is_file(), f"Missing PWA asset: {fname}")
-        self.assertIn("notes-shell-v38", (tma_dir / "sw.js").read_text(encoding="utf-8"))
+        self.assertIn("notes-shell-v39", (tma_dir / "sw.js").read_text(encoding="utf-8"))
         self.assertTrue((tma_dir / "icon-192.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertTrue((tma_dir / "icon-512.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
         manifest = json.loads((tma_dir / "manifest.webmanifest").read_text(encoding="utf-8"))
@@ -1003,6 +1003,8 @@ class TestStage6TMA(unittest.TestCase):
             'bottom-add-btn',
             'id="drawerTriageDock"',
             'id="filtersSheetFooter"',
+            'id="kanbanMobileBar"',
+            'id="scrollTopBtn"',
         ):
             self.assertIn(token, html)
 
@@ -1074,6 +1076,10 @@ class TestStage6TMA(unittest.TestCase):
             "drawer-triage-dock",
             "filters-sheet-footer",
             "filters-tag-search-input",
+            "kanban-mobile-bar",
+            "kanban-jump-pill",
+            "progress-scrubber-wrap",
+            "scroll-top-btn",
         ):
             self.assertIn(token, css)
 
@@ -1162,6 +1168,12 @@ class TestStage6TMA(unittest.TestCase):
             "buildFiltersTagsGridHtml",
             "filtersTagQuery",
             "data-triage-status",
+            "renderKanbanMobileBar",
+            "syncKanbanActivePill",
+            "syncScrollTopButton",
+            "data-prog-series-slider",
+            "data-prog-series-done",
+            "drawerSeriesScrubVal",
         ):
             self.assertIn(token, js)
 

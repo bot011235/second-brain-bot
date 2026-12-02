@@ -1213,6 +1213,10 @@ html[data-theme="dark"] .cat-post { --cat-accent-color: #facc15; }
 
 /* ==================== VIEW MODE 3: KANBAN BOARD ==================== */
 
+.kanban-mobile-bar {
+  display: none;
+}
+
 .catalog-list.view-kanban {
   display: flex;
   gap: 12px;
@@ -5219,10 +5223,70 @@ html.is-tma.is-tma-fullscreen .zen-reader-topbar {
   width: 46px;
 }
 
-.progress-slider {
+.progress-scrubber-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   width: 100%;
+}
+
+.progress-scrubber-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-scrubber-val {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.progress-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
   accent-color: var(--accent);
+  touch-action: none;
   cursor: pointer;
+}
+
+.progress-slider::-webkit-slider-runnable-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.progress-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -7.5px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 3px solid var(--surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.progress-slider::-moz-range-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.progress-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 3px solid var(--surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
 }
 
 .progress-bar-track {
@@ -5349,6 +5413,34 @@ html.is-tma.is-tma-fullscreen .zen-reader-topbar {
   background: var(--surface-2);
   color: var(--text-secondary);
   border: 1px solid var(--border);
+}
+
+.scroll-top-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 38;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.18s ease;
+}
+
+.scroll-top-btn:active {
+  transform: scale(0.92);
 }
 
 /* ==================== RESPONSIVE BREAKPOINTS (MOBILE <= 820px) ==================== */
@@ -5598,6 +5690,109 @@ html.is-tma.is-tma-fullscreen .zen-reader-topbar {
   .catalog-list.view-posters.view-posters-wide {
     grid-template-columns: 1fr;
     gap: 12px;
+  }
+
+  .kanban-mobile-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    margin-bottom: 10px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+  }
+
+  .kanban-mobile-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kanban-mobile-bar.hidden {
+    display: none;
+  }
+
+  .kanban-jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  .kanban-jump-pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .kanban-jump-count {
+    font-size: 11px;
+    opacity: 0.8;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .catalog-list.view-kanban {
+    scroll-snap-type: x mandatory;
+    gap: 10px;
+    scrollbar-width: none;
+  }
+
+  .catalog-list.view-kanban::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kanban-col {
+    flex: 0 0 88vw;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .list-mobile-actions .liquid-status-btn,
+  .list-mobile-actions .liquid-rating-btn {
+    min-height: 28px;
+  }
+
+  .list-mobile-actions .liquid-status-btn:active,
+  .list-mobile-actions .liquid-rating-btn:active {
+    transform: scale(0.96);
+  }
+
+  .load-more-btn {
+    width: 100%;
+    min-height: 44px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+
+  .progress-pod-btn {
+    height: 32px;
+    min-width: 32px;
+    font-size: 13.5px;
+  }
+
+  .progress-slider::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    margin-top: -8.5px;
+  }
+
+  .scroll-top-btn {
+    right: 14px;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  html.kb-open .scroll-top-btn {
+    display: none !important;
   }
 
   .poster-hover-bar {
@@ -6001,11 +6196,19 @@ html.is-tma.is-tma-fullscreen .zen-reader-topbar {
   }
 }
 
+@media (max-width: 420px) {
+  .catalog-list.view-posters:not(.view-posters-wide) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+}
+
 @media (min-width: 821px) {
   .list-mobile-actions,
   .swipe-tray,
   #drawerSheetHandle,
   #drawerTriageDock,
+  #kanbanMobileBar,
   #quickAddHandle,
   #activeFiltersBar {
     display: none;

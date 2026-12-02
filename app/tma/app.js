@@ -1329,6 +1329,7 @@
   }
 
   function syncTelegramBackButton() {
+    syncScrollTopButton();
     if (!tg || !tg.BackButton) return;
     try {
       const lightboxOpen = posterLightbox && !posterLightbox.classList.contains("hidden");
@@ -1799,8 +1800,27 @@
       const info = computeSeriesProgressInfo(item, meta);
       const totalSeasonsHint = info.totalSeasons > 0 ? `<span class="prog-stat-muted">/${info.totalSeasons}</span>` : "";
       const epTotalHint = info.curSeasonEps > 0 ? `<span class="prog-stat-muted">/${info.curSeasonEps}</span>` : "";
+      const seriesSliderHtml =
+        info.curSeasonEps > 1
+          ? `<div class="progress-scrubber-wrap">
+              <div class="progress-scrubber-meta">
+                <span>Сезон ${info.season}</span>
+                <span class="progress-scrubber-val" id="drawerSeriesScrubVal">${info.episode} / ${info.curSeasonEps} сер.</span>
+              </div>
+              <input type="range" class="progress-slider" data-prog-series-slider="${item.id}" data-season="${info.season}" min="0" max="${info.curSeasonEps}" value="${Math.min(info.episode, info.curSeasonEps)}" aria-label="Прогресс по сериям сезона" />
+            </div>`
+          : "";
+      const seriesDoneBtnHtml =
+        info.totalSeasons > 0 &&
+        info.season >= info.totalSeasons &&
+        info.curSeasonEps > 0 &&
+        info.episode >= info.curSeasonEps &&
+        item.status !== "done"
+          ? `<button type="button" class="progress-done-hint" data-prog-series-done="${item.id}">✅ Отметить «Готово»</button>`
+          : "";
       return `
         <div class="drawer-section drawer-progress-card">
+          ${seriesSliderHtml}
           <div class="progress-pods-grid progress-stepper-row">
             <div class="progress-pod">
               <span class="progress-pod-label">Сезон${totalSeasonsHint}</span>
@@ -1819,6 +1839,7 @@
               </div>
             </div>
           </div>
+          ${seriesDoneBtnHtml}
         </div>
       `;
     }
@@ -1826,7 +1847,13 @@
       const info = computeBookProgressInfo(item, meta);
       const sliderHtml =
         info.totalPages > 0
-          ? `<input type="range" class="progress-slider" data-prog-book-slider="${item.id}" min="0" max="${info.totalPages}" value="${Math.min(info.page, info.totalPages)}" aria-label="Прогресс чтения в страницах" />`
+          ? `<div class="progress-scrubber-wrap">
+              <div class="progress-scrubber-meta">
+                <span>Чтение</span>
+                <span class="progress-scrubber-val" id="drawerBookScrubVal">${info.page} / ${info.totalPages} стр. (${info.pct}%)</span>
+              </div>
+              <input type="range" class="progress-slider" data-prog-book-slider="${item.id}" min="0" max="${info.totalPages}" value="${Math.min(info.page, info.totalPages)}" aria-label="Прогресс чтения в страницах" />
+            </div>`
           : "";
       const doneBtnHtml =
         info.totalPages > 0 && info.page >= info.totalPages && item.status !== "done"
@@ -2638,14 +2665,62 @@
       if (badge && maxVal > 0) badge.textContent = `${pct}%`;
       const fill = document.getElementById("drawerProgPillFill");
       if (fill && maxVal > 0) fill.style.width = `${pct}%`;
+      const scrubVal = document.getElementById("drawerBookScrubVal");
+      if (scrubVal && maxVal > 0) scrubVal.textContent = `${pageVal} / ${maxVal} стр. (${pct}%)`;
       const pageInp = drawerBody.querySelector('[data-prog-book-input="page"]');
       if (pageInp) pageInp.value = String(pageVal);
+      return;
+    }
+    if (e.target && e.target.dataset && e.target.dataset.progSeriesSlider) {
+      const epVal = Math.max(0, Number(e.target.value || 0));
+      const maxEp = Math.max(0, Number(e.target.max || 0));
+      const seasonVal = Math.max(1, Number(e.target.dataset.season || 1));
+      const scrubVal = document.getElementById("drawerSeriesScrubVal");
+      if (scrubVal && maxEp > 0) scrubVal.textContent = `${epVal} / ${maxEp} сер.`;
+      const epInp = drawerBody.querySelector('[data-prog-series-input="episode"]');
+      if (epInp) epInp.value = String(epVal);
+      const badge = document.getElementById("drawerBookProgBadge");
+      if (badge) badge.textContent = `С${seasonVal}·Э${epVal}`;
+      const fill = document.getElementById("drawerProgPillFill");
+      if (fill) {
+        const item = findDrawerItem(Number(e.target.dataset.progSeriesSlider));
+        if (item) {
+          const baseMeta = parseMeta(item.meta);
+          const simMeta = {
+            ...baseMeta,
+            progress: { ...(baseMeta.progress || {}), kind: "series", season: seasonVal, episode: epVal },
+          };
+          const simInfo = computeSeriesProgressInfo(
+            { ...item, status: item.status === "done" ? "done" : "in_progress" },
+            simMeta
+          );
+          fill.style.width = `${simInfo.pct}%`;
+        } else if (maxEp > 0) {
+          fill.style.width = `${Math.min(100, Math.round((epVal / maxEp) * 100))}%`;
+        }
+      }
     }
   });
 
   drawerBody.addEventListener("change", async (e) => {
     const t = e.target;
     if (!t || !t.dataset) return;
+    if (t.dataset.progSeriesSlider) {
+      const id = Number(t.dataset.progSeriesSlider);
+      const item = findDrawerItem(id);
+      if (!item) return;
+      const meta = parseMeta(item.meta);
+      const p = meta.progress && meta.progress.kind === "series" ? meta.progress : {};
+      const season = Math.max(1, Number(t.dataset.season || p.season || 1) || 1);
+      const episode = Math.max(0, Number(t.value || 0) || 0);
+      await updateItemProgress(id, {
+        kind: "series",
+        season,
+        episode,
+        total_seasons: Number(p.total_seasons || meta.seasons_count || 0) || undefined,
+      });
+      return;
+    }
     if (t.dataset.progSeriesInput && t.dataset.id) {
       const id = Number(t.dataset.id);
       const item = findDrawerItem(id);
@@ -2881,6 +2956,26 @@
         const totalPages = Math.max(0, Number(p.total_pages || meta.page_count || 0));
         const page = totalPages > 0 ? totalPages : Math.max(0, Number(p.page || 0));
         await updateItemProgress(id, { kind: "book", page, total_pages: totalPages }, { markDone: true });
+      }
+      return;
+    }
+
+    const seriesDoneBtn = e.target.closest("[data-prog-series-done]");
+    if (seriesDoneBtn && seriesDoneBtn.dataset.progSeriesDone) {
+      const id = Number(seriesDoneBtn.dataset.progSeriesDone);
+      const item = findDrawerItem(id);
+      if (item) {
+        const info = computeSeriesProgressInfo(item);
+        await updateItemProgress(
+          id,
+          {
+            kind: "series",
+            season: info.season,
+            episode: info.curSeasonEps > 0 ? Math.max(info.episode, info.curSeasonEps) : info.episode,
+            total_seasons: info.totalSeasons || undefined,
+          },
+          { markDone: true }
+        );
       }
       return;
     }
@@ -4116,13 +4211,21 @@
 
   function renderKanbanBoard() {
     const hasDropped = state.items.some((i) => i.status === "dropped");
-    const cols = hasDropped
+    const colKeys = hasDropped
       ? ["inbox", "planned", "in_progress", "done", "dropped"]
       : ["inbox", "planned", "in_progress", "done"];
-    const html = cols
+    const cols = [];
+    const html = colKeys
       .map((statusKey) => {
         const meta = STATUS_META[statusKey];
         const colItems = state.items.filter((i) => (i.status || "inbox") === statusKey);
+        cols.push({
+          statusKey,
+          label: meta.label,
+          dot: meta.dot,
+          svg: meta.svg,
+          count: colItems.length,
+        });
         return `
           <section class="kanban-col" data-kanban-status="${statusKey}">
             <div class="kanban-col-header">
@@ -4143,7 +4246,55 @@
         `;
       })
       .join("");
-    return { html, colCount: cols.length };
+    return { html, colCount: colKeys.length, cols };
+  }
+
+  function renderKanbanMobileBar(cols) {
+    const bar = document.getElementById("kanbanMobileBar");
+    if (!bar) return;
+    if (state.view !== "catalog" || state.viewMode !== "kanban" || !Array.isArray(cols) || !cols.length) {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+      return;
+    }
+    bar.classList.remove("hidden");
+    bar.innerHTML = cols
+      .map(
+        (c, idx) =>
+          `<button type="button" class="kanban-jump-pill${idx === 0 ? " active" : ""}" data-kanban-jump="${c.statusKey}"><span style="display:inline-flex;color:${c.dot};">${c.svg}</span><span>${escapeHtml(c.label)}</span><span class="kanban-jump-count">${c.count}</span></button>`
+      )
+      .join("");
+  }
+
+  function syncKanbanActivePill() {
+    const bar = document.getElementById("kanbanMobileBar");
+    const grid = document.getElementById("catalogGrid");
+    if (!bar || !grid || state.viewMode !== "kanban" || bar.classList.contains("hidden")) return;
+    const colEls = Array.from(grid.querySelectorAll(".kanban-col[data-kanban-status]"));
+    if (!colEls.length) return;
+    const curLeft = grid.scrollLeft;
+    let bestCol = colEls[0];
+    let bestDist = Infinity;
+    colEls.forEach((col) => {
+      const dist = Math.abs(col.offsetLeft - curLeft);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestCol = col;
+      }
+    });
+    const activeKey = bestCol.dataset.kanbanStatus;
+    let activePill = null;
+    bar.querySelectorAll("[data-kanban-jump]").forEach((pill) => {
+      const isMatch = pill.dataset.kanbanJump === activeKey;
+      const wasActive = pill.classList.contains("active");
+      pill.classList.toggle("active", isMatch);
+      if (isMatch && !wasActive) activePill = pill;
+    });
+    if (activePill && typeof activePill.scrollIntoView === "function") {
+      try {
+        activePill.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+      } catch {}
+    }
   }
 
   function computeStatusCounts(list) {
@@ -4459,6 +4610,7 @@
 
     if (!state.items.length) {
       if (container) container.classList.remove("kanban-wide");
+      renderKanbanMobileBar([]);
       grid.className = "catalog-list";
       grid.innerHTML = "";
       renderLoadMoreBar();
@@ -4473,17 +4625,21 @@
     }
 
     if (state.viewMode === "kanban") {
-      const { html, colCount } = renderKanbanBoard();
+      const { html, colCount, cols } = renderKanbanBoard();
       grid.className = `catalog-list view-kanban${colCount === 5 ? " cols-5" : ""}`;
       grid.innerHTML = html;
+      renderKanbanMobileBar(cols);
     } else if (state.viewMode === "posters") {
+      renderKanbanMobileBar([]);
       const isWideVideo = state.tab === "video";
       grid.className = `catalog-list view-posters${isWideVideo ? " view-posters-wide" : ""}`;
       grid.innerHTML = state.items.map(renderPosterCard).join("");
     } else if (state.viewMode === "cards") {
+      renderKanbanMobileBar([]);
       grid.className = "catalog-list view-cards";
       grid.innerHTML = state.items.map(renderEditorialCard).join("");
     } else {
+      renderKanbanMobileBar([]);
       grid.className = "catalog-list view-list";
       grid.innerHTML = state.items.map(renderListRow).join("");
     }
@@ -4506,6 +4662,7 @@
     const grid = document.getElementById("catalogGrid");
     const empty = document.getElementById("emptyState");
     if (container) container.classList.remove("kanban-wide");
+    renderKanbanMobileBar([]);
     renderLoadMoreBar();
     renderActiveSmartBanner();
     renderStatusPillsBar();
@@ -4677,6 +4834,7 @@
     const empty = document.getElementById("emptyState");
     if (!grid) return;
     if (container) container.classList.remove("kanban-wide");
+    renderKanbanMobileBar([]);
     if (empty) empty.classList.add("hidden");
     renderLoadMoreBar();
     renderActiveSmartBanner();
@@ -5743,6 +5901,39 @@
   }
 
   const catalogGridEl = document.getElementById("catalogGrid");
+
+  const kanbanMobileBarEl = document.getElementById("kanbanMobileBar");
+  if (kanbanMobileBarEl) {
+    kanbanMobileBarEl.addEventListener("click", (e) => {
+      const pill = e.target.closest("[data-kanban-jump]");
+      if (!pill || !catalogGridEl) return;
+      const targetKey = pill.dataset.kanbanJump;
+      const col = catalogGridEl.querySelector(`.kanban-col[data-kanban-status="${targetKey}"]`);
+      if (col) {
+        catalogGridEl.scrollTo({ left: col.offsetLeft, behavior: "smooth" });
+        kanbanMobileBarEl.querySelectorAll("[data-kanban-jump]").forEach((p) => {
+          p.classList.toggle("active", p === pill);
+        });
+        haptic("selection");
+      }
+    });
+  }
+
+  if (catalogGridEl) {
+    let kanbanScrollRaf = 0;
+    catalogGridEl.addEventListener(
+      "scroll",
+      () => {
+        if (state.viewMode !== "kanban" || window.innerWidth > 820) return;
+        if (kanbanScrollRaf) return;
+        kanbanScrollRaf = requestAnimationFrame(() => {
+          kanbanScrollRaf = 0;
+          syncKanbanActivePill();
+        });
+      },
+      { passive: true }
+    );
+  }
 
   // ==================== KANBAN DRAG & DROP ====================
   let draggedKanbanId = null;
@@ -7553,6 +7744,31 @@
     }
   });
 
+  function syncScrollTopButton() {
+    const btn = document.getElementById("scrollTopBtn");
+    if (!btn) return;
+    const y = window.scrollY || 0;
+    const isAnyOverlayOpen =
+      state.zenReaderItemId !== null ||
+      state.drawerItemId !== null ||
+      state.triageCompletedView ||
+      state.filtersSheetOpen ||
+      state.quickAddOpen ||
+      state.cmdPaletteOpen ||
+      state.shortcutsOpen;
+    const show = y > 520 && !isAnyOverlayOpen && state.selectedIds.size === 0;
+    btn.classList.toggle("hidden", !show);
+  }
+
+  const scrollTopBtnEl = document.getElementById("scrollTopBtn");
+  if (scrollTopBtnEl) {
+    scrollTopBtnEl.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      showMobileTopbar();
+      haptic("light");
+    });
+  }
+
   (function initMobileAutoHideTopbar() {
     const tb = document.getElementById("topbar");
     if (!tb) return;
@@ -7564,6 +7780,7 @@
         closeStatusPopover();
         closeRatingPopover();
         closeOpenSwipeRow();
+        syncScrollTopButton();
         if (window.innerWidth > 820) {
           tb.classList.remove("topbar-hidden");
           lastScrollY = window.scrollY || 0;
@@ -8407,6 +8624,7 @@
 
   enableCarouselTouchScroll(document.getElementById("mobileCategoryTabs"));
   enableCarouselTouchScroll(document.getElementById("tagBar"));
+  enableCarouselTouchScroll(document.getElementById("kanbanMobileBar"));
   initMobileKeyboardSupport();
 
   hydrateIcons();
